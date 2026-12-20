@@ -7,11 +7,12 @@ on:
       expect: {description: 'Text that must appear in the notification (e.g. 0.4.96)', required: true}
       label: {description: 'App label for the report', required: false, default: 'app'}
       api_level: {description: 'Emulator API level', required: false, default: '34'}
+      arch: {description: 'Emulator arch', required: false, default: 'arm64-v8a'}
 permissions:
   contents: read
 jobs:
   proof:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -25,9 +26,10 @@ jobs:
         with:
           api-level: ${{ inputs.api_level }}
           target: google_apis
-          arch: x86_64
+          arch: ${{ inputs.arch }}
           profile: pixel_6
           disable-animations: true
+          emulator-boot-timeout: 1200
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             set -x
