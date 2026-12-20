@@ -19,6 +19,14 @@ adb shell dumpsys notification --noredact > notif-open.txt || true
 echo "== after open: $(grep -c "pkg=$PKG" notif-open.txt || true) notification records"
 
 adb shell dumpsys jobscheduler > jobs.txt || true
+
+echo "== permission + channel + app logcat"
+adb shell dumpsys package "$PKG" | grep -E "POST_NOTIFICATIONS|granted=" | head -10 || true
+adb shell cmd appops get "$PKG" POST_NOTIFICATION || true
+adb logcat -d > logcat-full.txt || true
+echo "---- app logcat ----"
+grep -iE "$PKG|WorkManager|SecurityException" logcat-full.txt | tail -60 || true
+echo "---- end app logcat ----"
 IDS=$(awk '/JOB #/{job=$0} /'"$PKG"'/{if (job!="") print job; job=""}' jobs.txt | grep -oE "/[0-9]+" | tr -d "/" | sort -u | tr '\n' ' ')
 echo "== job ids: $IDS"
 for id in $IDS; do adb shell cmd jobscheduler run -f "$PKG" "$id" || true; done
