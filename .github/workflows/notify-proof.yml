@@ -1,0 +1,83 @@
+name: notify-proof
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url: {description: 'APK to install (older build than the latest)', required: true}
+      pkg: {description: 'Package name', required: true}
+      expect: {description: 'Text that must appear in the notification (e.g. 0.4.96)', required: true}
+      label: {description: 'App label for the report', required: false, default: 'app'}
+      api_level: {description: 'Emulator API level', required: false, default: '34'}
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch apk
+        run: |
+          curl -sSL --retry 3 -o app.apk "${{ inputs.apk_url }}"
+          ls -l app.apk
+          sha256sum app.apk
+      - name: emulator proof
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api_level }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -x
+            PKG="${{ inputs.pkg }}"
+            EXPECT="${{ inputs.expect }}"
+            adb wait-for-device
+            adb shell settings put global window_animation_scale 0 || true
+            adb install -r -g app.apk || adb install -r app.apk
+            adb shell dumpsys package "$PKG" | grep -E "versionName|versionCode" | head -3
+            adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+            adb shell cmd appops set "$PKG" POST_NOTIFICATION allow || true
+            adb shell am force-stop "$PKG"
+            adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 || true
+            sleep 30
+            adb shell dumpsys notification --noredact > notif-open.txt || true
+            echo "--- after open: $(grep -c "$PKG" notif-open.txt) lines mention the package"
+            # force every scheduled job of this package
+            adb shell dumpsys jobscheduler > jobs.txt || true
+            IDS=$(grep -oE "JOB #u0a[0-9]+/[0-9]+" jobs.txt | sed 's|.*/||' | sort -u | tr '\n' ' ')
+            echo "job ids: $IDS"
+            for id in $IDS; do adb shell cmd jobscheduler run -f "$PKG" "$id" || true; done
+            sleep 20
+            adb shell dumpsys notification --noredact > notif-job.txt || true
+            # if still nothing, move the clock forward to trip alarm/workmanager timers
+            if ! grep -q "$PKG" notif-job.txt; then
+              adb root || true; sleep 3; adb wait-for-device
+              adb shell date "$(date -u -d '+8 hours' +%m%d%H%M%Y.%S)" || true
+              adb shell am broadcast -a android.intent.action.TIME_SET || true
+              sleep 60
+              adb shell dumpsys notification --noredact > notif-clock.txt || true
+            fi
+            cat notif-open.txt notif-job.txt notif-clock.txt 2>/dev/null > all-notifs.txt
+            adb shell cmd statusbar expand-notifications || true
+            sleep 3
+            adb exec-out screencap -p > notif-shade.png || true
+            echo "================= VERDICT ================="
+            if grep -q "$PKG" all-notifs.txt && grep -q "$EXPECT" all-notifs.txt; then
+              echo "PASS: ${{ inputs.label }} showed a notification for $EXPECT"
+              grep -n -B2 -A6 "$PKG" all-notifs.txt | head -60
+            else
+              echo "FAIL: no notification from $PKG mentioning $EXPECT"
+              grep -n -A6 "$PKG" all-notifs.txt | head -40 || true
+              adb logcat -d | grep -iE "notif|update" | tail -40 || true
+              exit 1
+            fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: notify-proof-${{ inputs.label }}
+          path: |
+            notif-*.txt
+            all-notifs.txt
+            notif-shade.png
