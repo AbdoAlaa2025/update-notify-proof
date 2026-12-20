@@ -1,0 +1,14 @@
+{
+  "_note": "لكل تطبيق: APK قديم يتثبّت + رقم النسخة اللي المفروض يتعلن عنها + اسم الحزمة. الصح إن الهارنس يطلع PASS.",
+  "apps": [
+    {"label":"saydalyaty","pkg":"com.aladdinadv.pharmacy","apk_url":"https://github.com/AbdoAlaa2025/saydalyaty-releases/releases/download/v0.4.92/saydalyaty-0.4.92.apk","expect":"0.4.96"},
+    {"label":"qahwa","pkg":"com.aladdinadv.qahwetmasryeen","apk_url":"https://github.com/AbdoAlaa2025/qahwa-releases/releases/download/v0.7.9/qahwa-0.7.9.apk","expect":"0.8.0"},
+    {"label":"matgary","pkg":"com.aladdinadv.storemanager","apk_url":"https://idarat-almahalat.pages.dev/matgary-1.4.45.apk","expect":"1.4.46"},
+    {"label":"aic","pkg":"com.aladdinadv.aicommunity","apk_url":"https://aicommunity-updates.pages.dev/ai-community-0.32.56.apk","expect":"0.32.57"},
+    {"label":"farmworld","pkg":"com.aladdinadv.farmworld","apk_url":"https://github.com/AbdoAlaa2025/farmworld-releases/releases/download/v0.9.8-vc43/farmworld-0.9.8-vc43.apk","expect":"0.9.10"},
+    {"label":"ads","pkg":"com.aladdinadv.ads","apk_url":"https://github.com/AbdoAlaa2025/aladdin-ads-releases/releases/download/v0.3.4-vc16/aladdin-ads-0.3.4-vc16.apk","expect":"0.3.5"},
+    {"label":"daleel","pkg":"com.aladdinadv.daleel","apk_url":"https://daleel-download.pages.dev/daleel-1.0.90.apk","expect":"1.0.91"},
+    {"label":"wird","pkg":"com.aladdinadv.wird","apk_url":"https://github.com/AbdoAlaa2025/wird-releases/releases/download/v0.47.62-vc512/wird-0.47.62-vc512.apk","expect":"0.47.63"}
+  ],
+  "_unknown": "رِواق · مِصراف · فكرة — الفيد بيدي آخر نسخة بس ومفيش نسخة قديمة محفوظة، فبيتحققوا على موبايل الوالد."
+}
