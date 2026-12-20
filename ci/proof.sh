@@ -16,7 +16,7 @@ adb shell am force-stop "$PKG" || true
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 || true
 sleep 30
 adb shell dumpsys notification --noredact > notif-open.txt || true
-echo "== after open: $(grep -c "$PKG" notif-open.txt || true) lines mention the package"
+echo "== after open: $(grep -c "pkg=$PKG" notif-open.txt || true) notification records"
 
 adb shell dumpsys jobscheduler > jobs.txt || true
 IDS=$(awk '/JOB #/{job=$0} /'"$PKG"'/{if (job!="") print job; job=""}' jobs.txt | grep -oE "/[0-9]+" | tr -d "/" | sort -u | tr '\n' ' ')
@@ -25,16 +25,21 @@ for id in $IDS; do adb shell cmd jobscheduler run -f "$PKG" "$id" || true; done
 sleep 25
 adb shell dumpsys notification --noredact > notif-job.txt || true
 
-if ! grep -q "$PKG" notif-job.txt; then
+if ! grep -q "pkg=$PKG" notif-job.txt; then
   echo "== nothing yet; moving the clock forward to trip alarm/workmanager timers"
   adb root || true; sleep 3; adb wait-for-device
   adb shell date "$(date -u -d '+8 hours' +%m%d%H%M%Y.%S)" || true
   adb shell am broadcast -a android.intent.action.TIME_SET || true
   sleep 70
   adb shell dumpsys notification --noredact > notif-clock.txt || true
+  for id in $IDS; do adb shell cmd jobscheduler run -f "$PKG" "$id" || true; done
+  adb shell am force-stop "$PKG" || true
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 || true
+  sleep 45
+  adb shell dumpsys notification --noredact > notif-clock2.txt || true
 fi
 
-cat notif-open.txt notif-job.txt notif-clock.txt 2>/dev/null > all-notifs.txt
+cat notif-open.txt notif-job.txt notif-clock.txt notif-clock2.txt 2>/dev/null > all-notifs.txt
 adb shell cmd statusbar expand-notifications || true
 sleep 3
 adb exec-out screencap -p > notif-shade.png || true
