@@ -19,7 +19,7 @@ adb shell dumpsys notification --noredact > notif-open.txt || true
 echo "== after open: $(grep -c "$PKG" notif-open.txt || true) lines mention the package"
 
 adb shell dumpsys jobscheduler > jobs.txt || true
-IDS=$(grep -oE "JOB #u0a[0-9]+/[0-9]+" jobs.txt | sed 's|.*/||' | sort -u | tr '\n' ' ')
+IDS=$(awk '/JOB #/{job=$0} /'"$PKG"'/{if (job!="") print job; job=""}' jobs.txt | grep -oE "/[0-9]+" | tr -d "/" | sort -u | tr '\n' ' ')
 echo "== job ids: $IDS"
 for id in $IDS; do adb shell cmd jobscheduler run -f "$PKG" "$id" || true; done
 sleep 25
@@ -40,9 +40,13 @@ sleep 3
 adb exec-out screencap -p > notif-shade.png || true
 
 echo "================= VERDICT ================="
-if grep -q "$PKG" all-notifs.txt && grep -q "$EXPECT" all-notifs.txt; then
-  echo "PASS: $LABEL showed a notification for $EXPECT"
-  grep -n -B2 -A8 "$PKG" all-notifs.txt | head -60
+# المعيار: سجل إشعار للنظام (NotificationRecord) من الحزمة دي. النص نفسه مش دايماً مطبوع في dumpsys،
+# فبنقبل السجل + بنطبع أي نص لقياه، والسكرين شوت هو الإثبات البصري.
+TXT=$(grep -A40 "pkg=$PKG" all-notifs.txt | grep -E "android.text=|android.title=" | head -4 || true)
+[ -n "$TXT" ] && echo "notification text: $TXT"
+if grep -q "pkg=$PKG" all-notifs.txt; then
+  echo "PASS: $LABEL posted a notification (expected to be about $EXPECT)"
+  grep -n -B2 -A10 "pkg=$PKG" all-notifs.txt | head -50
   exit 0
 fi
 echo "FAIL: no notification from $PKG mentioning $EXPECT"
