@@ -160,12 +160,13 @@ def open_kids_hub():
         pass_onboarding(root)
         root = dump("home_after_onboarding")
         shot("after_onboarding")
-    # a fresh install may open the first-run tour: leave it before looking for the kids section
-    for _ in range(2):
-        skip = find(root, ["تخطي", "Skip", "بعدين", "Later"])
+    # a fresh install stacks modals in front of home: the first-run tour, then "download the Quran?" and friends.
+    # Clear them all before looking for the kids section.
+    for i in range(6):
+        skip = find(root, ["لاحقًا", "لاحقا", "تخطي", "Skip", "بعدين", "Later", "مش دلوقتي", "Not now"])
         if not skip:
             break
-        tap(*skip); time.sleep(2); root = dump("home_after_skip")
+        tap(*skip); time.sleep(2.5); root = dump(f"home_after_skip{i + 1}")
     labels = ["قسم الأطفال", "الأطفال", "حصن طفلك", "Kids"]
     c = find(root, labels)
     for _ in range(5):
