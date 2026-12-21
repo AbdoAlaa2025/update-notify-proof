@@ -110,6 +110,28 @@ def clear_system_dialogs():
         tap(*c); time.sleep(2)
 
 
+def clear_permission_dialogs():
+    """After onboarding, Android may ask for location / notifications: answer them so the app can settle."""
+    for _ in range(4):
+        root = dump("perm_dialog")
+        c = find(root, ["أثناء استخدام التطبيق", "السماح", "Allow", "While using the app", "موافق", "OK"])
+        if not c:
+            return
+        tap(*c); time.sleep(1.5)
+
+
+def pass_onboarding(root):
+    """A fresh install opens the alerts setup screen before home; it ends with a "تم" button at the bottom."""
+    for _ in range(8):
+        c = find(root, ["تم"], exact=True)
+        if c:
+            tap(*c); time.sleep(3)
+            clear_system_dialogs(); clear_permission_dialogs()
+            return True
+        scroll_down(); time.sleep(.8); root = dump("onboarding_scroll")
+    return False
+
+
 def open_kids_hub():
     """From anywhere: launch the app and reach the kids section."""
     clear_system_dialogs()
@@ -118,6 +140,12 @@ def open_kids_hub():
     adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(8)
     clear_system_dialogs()
     root = dump("home")
+    shot("after_launch")
+    # a fresh install opens the alerts setup screen (لنضبط التنبيهات) which ends with "تم"
+    if find(root, ["لنضبط التنبيهات", "تم"]):
+        pass_onboarding(root)
+        root = dump("home_after_onboarding")
+        shot("after_onboarding")
     # a fresh install may open the first-run tour: leave it before looking for the kids section
     for _ in range(2):
         skip = find(root, ["تخطي", "Skip", "بعدين", "Later"])
