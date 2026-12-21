@@ -1,0 +1,76 @@
+name: kids-dialog-proof
+# Proof of the WIRD kids name dialog on a real emulator.
+# The dialog holds a text field, and a Compose dialog with a text field never reaches an idle screen under Robolectric
+# (a bare Material3 dialog with one text field fails the same way, with no app code), so it has no JVM coverage. This job
+# is the coverage: it installs a debug build, opens the kids hub, opens the name dialog, types a name, saves it, and
+# checks the banner now greets that name.
+#
+# The APK is a DEBUG test build, hosted as a release asset of this repo for the length of the run and deleted afterwards.
+# No WIRD source, token or secret lives here.
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "Direct download URL of the debug APK"
+        required: true
+      kids_name:
+        description: "Name to type (ASCII only: adb input text cannot carry Arabic)"
+        required: false
+        default: "Adam"
+      label:
+        description: "Label for the report"
+        required: false
+        default: "kids-dialog"
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/checkout@v4
+
+      - name: fetch apk
+        run: |
+          set -e
+          mkdir -p out/report/shots out/report/ui
+          curl -sSL --retry 3 -o out/app.apk "${{ inputs.apk_url }}"
+          ls -l out/app.apk
+          sha256sum out/app.apk | tee out/apk.sha256
+          unzip -tq out/app.apk
+
+      - name: emulator proof
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          ram-size: 4096M
+          disk-size: 6G
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: |
+            set -x
+            adb wait-for-device
+            adb install -r -g out/app.apk
+            adb shell pm grant com.aladdinadv.wird android.permission.POST_NOTIFICATIONS || true
+            adb shell "cmd locale set-app-locales com.aladdinadv.wird --locales ar-EG" || true
+            adb shell settings put system time_12_24 12
+            KIDS_NAME="${{ inputs.kids_name }}" R=out/report python3 ci/kids_dialog_walk.py
+
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kids-dialog-${{ inputs.label }}
+          path: |
+            out/report/**
+            out/apk.sha256
+          if-no-files-found: warn
