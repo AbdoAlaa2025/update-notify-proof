@@ -100,11 +100,23 @@ def record(step, status, note=""):
     print(f"[{status}] {step} {note}", flush=True)
 
 
+def clear_system_dialogs():
+    """A slow emulator pops "Pixel Launcher isn't responding" over everything: dismiss it before anything else."""
+    for _ in range(4):
+        root = dump("system_dialog")
+        c = find(root, ["Wait", "انتظر", "Close app", "إغلاق التطبيق"])
+        if not c:
+            return
+        tap(*c); time.sleep(2)
+
+
 def open_kids_hub():
     """From anywhere: launch the app and reach the kids section."""
+    clear_system_dialogs()
     for _ in range(3):
         back(); time.sleep(.4)
-    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(4)
+    adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(8)
+    clear_system_dialogs()
     root = dump("home")
     # a fresh install may open the first-run tour: leave it before looking for the kids section
     for _ in range(2):
