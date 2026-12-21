@@ -10,19 +10,25 @@ name: version-guard
 # بيقارن: رقم المانيفست الحقيقي جوه الـAPK ← كل ملف JSON جواه بيحمل رقم نسخة ←
 # (اختياري) ثابت النسخة في السورس.
 #
-# الاستخدام كخطوة إلزامية في أي وركفلو نشر:
+# كخطوة إلزامية في أي وركفلو نشر:
 #   jobs:
-#     guard:
+#     version-guard:
 #       uses: AbdoAlaa2025/update-notify-proof/.github/workflows/version-guard.yml@main
 #       with:
-#         apk_url: ${{ steps.build.outputs.apk_url }}
-#       secrets: inherit        # مطلوب لو الـAPK في ريبو خاص
+#         apk_url: ${{ needs.build.outputs.apk_url }}
+#         source_repo: AbdoAlaa2025/aladdin-ads-android      # اختياري: لو عايز يفحص ثابت في السورس
+#         source_version_file: lib/core/version.dart
+#         source_version_pattern: "appVersionCode\\s*=\\s*([0-9]+)"
+#       secrets: inherit
+#   publish:
+#     needs: version-guard
 on:
   workflow_dispatch:
     inputs:
       apk_url: {description: 'لينك الـAPK (عام أو خاص بتوكن)', required: true}
       expect_code: {description: 'رقم النسخة المتوقع (اختياري)', required: false, default: ''}
       expect_name: {description: 'اسم النسخة المتوقع (اختياري)', required: false, default: ''}
+      source_repo: {description: 'ريبو السورس للفحص (اختياري)', required: false, default: ''}
       source_version_file: {description: 'ملف في السورس فيه ثابت النسخة (اختياري)', required: false, default: ''}
       source_version_pattern: {description: 'regex بـcapture group واحد لرقم النسخة', required: false, default: ''}
   workflow_call:
@@ -30,10 +36,13 @@ on:
       apk_url: {type: string, required: true}
       expect_code: {type: string, required: false, default: ''}
       expect_name: {type: string, required: false, default: ''}
+      source_repo: {type: string, required: false, default: ''}
       source_version_file: {type: string, required: false, default: ''}
       source_version_pattern: {type: string, required: false, default: ''}
     secrets:
       APK_TOKEN:
+        required: false
+      SRC_TOKEN:
         required: false
 
 jobs:
@@ -41,10 +50,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - name: الأداة (من ريبو الحارس نفسه)
+        uses: actions/checkout@v4
+        with:
+          repository: AbdoAlaa2025/update-notify-proof
+          path: guard
+
+      - name: السورس المطلوب فحصه (اختياري)
+        if: inputs.source_repo != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.source_repo }}
+          token: ${{ secrets.SRC_TOKEN || github.token }}
+          path: src
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
       - name: فحص تطابق النسخة
         env:
           APK_URL: ${{ inputs.apk_url }}
@@ -55,9 +78,8 @@ jobs:
           APK_TOKEN: ${{ secrets.APK_TOKEN }}
         run: |
           set -euo pipefail
-          ARGS=(tools/version_audit.py)
+          ARGS=(guard/tools/version_audit.py)
           if [ -n "${APK_TOKEN:-}" ] && [ -n "${APK_URL:-}" ]; then
-            # نزّل الـAPK بتوكن الأول لو الريبو خاص، وبعدين افحص الملف المحلي
             curl -fsSL -H "Authorization: Bearer $APK_TOKEN" -o /tmp/app.apk "$APK_URL"
             ARGS+=(/tmp/app.apk)
           else
@@ -66,6 +88,6 @@ jobs:
           [ -n "${EXPECT_CODE:-}" ] && ARGS+=(--expect-code "$EXPECT_CODE")
           [ -n "${EXPECT_NAME:-}" ] && ARGS+=(--expect-name "$EXPECT_NAME")
           if [ -n "${SRC_FILE:-}" ] && [ -n "${SRC_PATTERN:-}" ]; then
-            ARGS+=(--source-file "$SRC_FILE" --source-pattern "$SRC_PATTERN")
+            ARGS+=(--source-file "src/$SRC_FILE" --source-pattern "$SRC_PATTERN")
           fi
           python3 "${ARGS[@]}"
