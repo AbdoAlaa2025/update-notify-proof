@@ -52,6 +52,27 @@ adb shell cmd statusbar expand-notifications || true
 sleep 3
 adb exec-out screencap -p > notif-shade.png || true
 
+# اختياري: إثبات إن الدوس على الإشعار بيفتح التطبيق على شاشة التحديث.
+# بيتشغّل بـTAP_PROOF=1 — مقفول افتراضيًا عشان ميكسرش باقي التطبيقات.
+if [ "${TAP_PROOF:-0}" = "1" ]; then
+  echo "== tap proof: tapping the first notification"
+  adb shell input tap 540 420 || true
+  sleep 9
+  adb exec-out screencap -p > notif-after-tap.png || true
+  adb shell dumpsys activity activities > after-tap-act.txt || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/ui.xml after-tap-ui.xml >/dev/null 2>&1 || true
+  RES=$(grep -E "mResumedActivity|topResumedActivity" after-tap-act.txt | head -2 || true)
+  echo "resumed after tap: $RES"
+  if echo "$RES" | grep -q "$PKG"; then
+    echo "TAP PASS: notification opened $PKG"
+  else
+    echo "TAP FAIL: notification did not open $PKG"
+  fi
+  TXT2=$(grep -oE 'text="[^"]+"' after-tap-ui.xml 2>/dev/null | head -25 || true)
+  echo "screen text after tap: $TXT2"
+fi
+
 echo "================= VERDICT ================="
 # المعيار: سجل إشعار للنظام (NotificationRecord) من الحزمة دي. النص نفسه مش دايماً مطبوع في dumpsys،
 # فبنقبل السجل + بنطبع أي نص لقياه، والسكرين شوت هو الإثبات البصري.
