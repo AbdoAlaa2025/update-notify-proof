@@ -100,14 +100,22 @@ def record(step, status, note=""):
     print(f"[{status}] {step} {note}", flush=True)
 
 
-def clear_system_dialogs():
-    """A slow emulator pops "Pixel Launcher isn't responding" over everything: dismiss it before anything else."""
-    for _ in range(4):
+def clear_system_dialogs(tries=8):
+    """A slow emulator pops "<app> isn't responding" over everything: answer "Wait" and let it settle.
+
+    The app itself can throw this on a cold start under swiftshader; tapping Wait keeps it alive instead of killing it.
+    """
+    for _ in range(tries):
         root = dump("system_dialog")
-        c = find(root, ["Wait", "انتظر", "Close app", "إغلاق التطبيق"])
+        c = find(root, ["Wait", "انتظر"])
         if not c:
-            return
-        tap(*c); time.sleep(2)
+            c = find(root, ["Close app", "إغلاق التطبيق"])
+            if not c:
+                return True
+            tap(*c); time.sleep(3)
+            return False
+        tap(*c); time.sleep(3)
+    return True
 
 
 def clear_permission_dialogs():
@@ -137,8 +145,14 @@ def open_kids_hub():
     clear_system_dialogs()
     for _ in range(3):
         back(); time.sleep(.4)
-    adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(8)
+    adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(10)
     clear_system_dialogs()
+    time.sleep(5)
+    # a cold start under swiftshader is slow enough to throw an ANR; a warm second launch settles
+    if find(dump("after_cold"), ["isn't responding", "لا يستجيب"]):
+        adb("shell", "am", "force-stop", PKG); time.sleep(2)
+        adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(12)
+        clear_system_dialogs(); time.sleep(5)
     root = dump("home")
     shot("after_launch")
     # a fresh install opens the alerts setup screen (لنضبط التنبيهات) which ends with "تم"
