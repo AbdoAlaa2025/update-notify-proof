@@ -104,8 +104,14 @@ def open_kids_hub():
     """From anywhere: launch the app and reach the kids section."""
     for _ in range(3):
         back(); time.sleep(.4)
-    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(3)
+    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(4)
     root = dump("home")
+    # a fresh install may open the first-run tour: leave it before looking for the kids section
+    for _ in range(2):
+        skip = find(root, ["تخطي", "Skip", "بعدين", "Later"])
+        if not skip:
+            break
+        tap(*skip); time.sleep(2); root = dump("home_after_skip")
     labels = ["قسم الأطفال", "الأطفال", "حصن طفلك", "Kids"]
     c = find(root, labels)
     for _ in range(5):
