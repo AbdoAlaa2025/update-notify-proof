@@ -56,7 +56,39 @@ adb exec-out screencap -p > notif-shade.png || true
 # بيتشغّل بـTAP_PROOF=1 — مقفول افتراضيًا عشان ميكسرش باقي التطبيقات.
 if [ "${TAP_PROOF:-0}" = "1" ]; then
   echo "== tap proof: tapping the first notification"
-  adb shell input tap 540 420 || true
+  # بندوس على صف الإشعار نفسه: بنلاقي العنصر اللي فيه نص الإشعار من الـuiautomator
+  # وندوس في نصه. إحداثيات ثابتة كانت بتدوس في الفراغ أو على سهم الطي.
+  adb shell uiautomator dump /sdcard/shade.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/shade.xml /tmp/shade.xml >/dev/null 2>&1 || true
+  XY=$(python3 - "$EXPECT" <<'PY2'
+import re, sys, io
+want = sys.argv[1]
+try:
+    s = io.open('/tmp/shade.xml', encoding='utf-8', errors='ignore').read()
+except Exception:
+    raise SystemExit(0)
+best = None
+for node in re.finditer(r'<node\b[^>]*>', s):
+    tag = node.group(0)
+    m = re.search(r'text="([^"]*)"', tag)
+    if not m or not m.group(1).strip():
+        continue
+    txt = m.group(1)
+    if want not in txt and "تحديث متاح" not in txt:
+        continue
+    b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
+    if not b:
+        continue
+    x = (int(b.group(1)) + int(b.group(3))) // 2
+    y = (int(b.group(2)) + int(b.group(4))) // 2
+    best = (x, y)
+    break
+if best:
+    print(best[0], best[1])
+PY2
+)
+  echo "tap coords: ${XY:-none}"
+  if [ -n "${XY:-}" ]; then adb shell input tap $XY || true; else adb shell input tap 540 620 || true; fi
   sleep 9
   adb exec-out screencap -p > notif-after-tap.png || true
   adb shell dumpsys activity activities > after-tap-act.txt || true
