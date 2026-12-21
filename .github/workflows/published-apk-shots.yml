@@ -1,0 +1,66 @@
+name: published-apk-shots
+# Screenshots from a PUBLISHED WIRD build on a real emulator: the same file a user downloads, installed as-is.
+# No WIRD source lives here; the job only installs the APK from its release URL and shoots the main screens.
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "Direct download URL of the published APK"
+        required: true
+      label:
+        description: "Label for the report"
+        required: false
+        default: "published"
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/checkout@v4
+      - name: fetch apk
+        run: |
+          set -e
+          mkdir -p out/report/shots out/report/ui
+          curl -sSL --retry 3 -o out/app.apk "${{ inputs.apk_url }}"
+          ls -l out/app.apk
+          sha256sum out/app.apk | tee out/apk.sha256
+          unzip -tq out/app.apk
+      - name: emulator shots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          ram-size: 6144M
+          disk-size: 6G
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: |
+            set -x
+            adb wait-for-device
+            adb install -r -g out/app.apk
+            adb shell pm grant com.aladdinadv.wird android.permission.POST_NOTIFICATIONS || true
+            adb shell "cmd locale set-app-locales com.aladdinadv.wird --locales ar-EG" || true
+            adb shell settings put system time_12_24 12
+            adb shell am start -W -n com.aladdinadv.wird/.MainActivity || true
+            sleep 60
+            adb shell am force-stop com.aladdinadv.wird || true
+            sleep 3
+            R=out/report python3 ci/published_shots.py
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: published-shots-${{ inputs.label }}
+          path: |
+            out/report/**
+            out/apk.sha256
+          if-no-files-found: warn
