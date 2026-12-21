@@ -1,0 +1,31 @@
+name: fleet-audit
+
+# تدقيق يومي: هل كل فيد تحديث بيوصف الـAPK اللي بيشاور عليه؟
+#
+# الحارس في وركفلو البناء بيمنع النشر الغلط وقت البناء، بس أربع تطبيقات (مِصراف · متجري ·
+# فكرة · نيو زي) بتترفع يدويًا على Cloudflare، فمفيش workflow بيقف في طريقها. الوركفلو ده
+# بيسد الفتحة: بينزّل الـAPK المنشور من الفيد، بيقرا منه رقم النسخة الحقيقي، بيقارنه برقم
+# الفيد، ويفشل لو فيه فرق — فأقصى تأخير بقى ٢٤ ساعة بدل ما يفضل مفتوح.
+#
+# ٠٧:٠٠ UTC = ٠٩:٠٠ بتوقيت القاهرة شتاءً (UTC+2). في الصيف (UTC+3) بيبقى ١٠:٠٠.
+on:
+  schedule:
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: تدقيق الفيد مقابل الـAPK
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/fleet_audit.py
