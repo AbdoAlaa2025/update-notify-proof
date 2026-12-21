@@ -63,6 +63,11 @@ jobs:
             adb shell pm grant com.aladdinadv.wird android.permission.POST_NOTIFICATIONS || true
             adb shell "cmd locale set-app-locales com.aladdinadv.wird --locales ar-EG" || true
             adb shell settings put system time_12_24 12
+            # warm the dex cache: a cold first launch under swiftshader throws an ANR on its own
+            adb shell am start -W -n com.aladdinadv.wird/.MainActivity || true
+            sleep 60
+            adb shell am force-stop com.aladdinadv.wird || true
+            sleep 3
             KIDS_NAME="${{ inputs.kids_name }}" R=out/report python3 ci/kids_dialog_walk.py
 
       - name: Upload the screenshots
