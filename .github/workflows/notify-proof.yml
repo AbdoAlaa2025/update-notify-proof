@@ -8,6 +8,7 @@ on:
       label: {description: 'App label for the report', required: false, default: 'app'}
       api_level: {description: 'Emulator API level', required: false, default: '34'}
       arch: {description: 'Emulator arch', required: false, default: 'x86_64'}
+      tap_proof: {description: '1 = اضغط على الإشعار واتأكد إنه فتح التطبيق', required: false, default: '0'}
 permissions:
   contents: read
 jobs:
@@ -46,6 +47,7 @@ jobs:
           PKG: ${{ inputs.pkg }}
           EXPECT: ${{ inputs.expect }}
           LABEL: ${{ inputs.label }}
+          TAP_PROOF: ${{ inputs.tap_proof }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -54,3 +56,6 @@ jobs:
             notif-*.txt
             all-notifs.txt
             notif-shade.png
+            notif-after-tap.png
+            after-tap-act.txt
+            after-tap-ui.xml
