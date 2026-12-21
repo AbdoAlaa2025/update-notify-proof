@@ -1,0 +1,71 @@
+name: version-guard
+
+# حارس النسخة — إلزامي قبل أي نشر.
+#
+# المشكلة اللي بيمنعها: بناء بيزوّد رقم النسخة في المانيفست، والتطبيق لسه بيقرا
+# رقمه من ملف أو ثابت قديم. النتيجة إن التطبيق فاكر نفسه على نسخة أقدم، فبيعرض
+# «فيه تحديث» على طول، وبيعيد تنزيل نفس النسخة كل مرة، والنسخة على الجهاز عمرها
+# ما بتتحدّث في نظره. حصل فعلًا في نيو زي (130 مقابل 139) وفي الإعلانات (16 مقابل 17).
+#
+# بيقارن: رقم المانيفست الحقيقي جوه الـAPK ← كل ملف JSON جواه بيحمل رقم نسخة ←
+# (اختياري) ثابت النسخة في السورس.
+#
+# الاستخدام كخطوة إلزامية في أي وركفلو نشر:
+#   jobs:
+#     guard:
+#       uses: AbdoAlaa2025/update-notify-proof/.github/workflows/version-guard.yml@main
+#       with:
+#         apk_url: ${{ steps.build.outputs.apk_url }}
+#       secrets: inherit        # مطلوب لو الـAPK في ريبو خاص
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url: {description: 'لينك الـAPK (عام أو خاص بتوكن)', required: true}
+      expect_code: {description: 'رقم النسخة المتوقع (اختياري)', required: false, default: ''}
+      expect_name: {description: 'اسم النسخة المتوقع (اختياري)', required: false, default: ''}
+      source_version_file: {description: 'ملف في السورس فيه ثابت النسخة (اختياري)', required: false, default: ''}
+      source_version_pattern: {description: 'regex بـcapture group واحد لرقم النسخة', required: false, default: ''}
+  workflow_call:
+    inputs:
+      apk_url: {type: string, required: true}
+      expect_code: {type: string, required: false, default: ''}
+      expect_name: {type: string, required: false, default: ''}
+      source_version_file: {type: string, required: false, default: ''}
+      source_version_pattern: {type: string, required: false, default: ''}
+    secrets:
+      APK_TOKEN:
+        required: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: فحص تطابق النسخة
+        env:
+          APK_URL: ${{ inputs.apk_url }}
+          EXPECT_CODE: ${{ inputs.expect_code }}
+          EXPECT_NAME: ${{ inputs.expect_name }}
+          SRC_FILE: ${{ inputs.source_version_file }}
+          SRC_PATTERN: ${{ inputs.source_version_pattern }}
+          APK_TOKEN: ${{ secrets.APK_TOKEN }}
+        run: |
+          set -euo pipefail
+          ARGS=(tools/version_audit.py)
+          if [ -n "${APK_TOKEN:-}" ] && [ -n "${APK_URL:-}" ]; then
+            # نزّل الـAPK بتوكن الأول لو الريبو خاص، وبعدين افحص الملف المحلي
+            curl -fsSL -H "Authorization: Bearer $APK_TOKEN" -o /tmp/app.apk "$APK_URL"
+            ARGS+=(/tmp/app.apk)
+          else
+            ARGS+=("$APK_URL")
+          fi
+          [ -n "${EXPECT_CODE:-}" ] && ARGS+=(--expect-code "$EXPECT_CODE")
+          [ -n "${EXPECT_NAME:-}" ] && ARGS+=(--expect-name "$EXPECT_NAME")
+          if [ -n "${SRC_FILE:-}" ] && [ -n "${SRC_PATTERN:-}" ]; then
+            ARGS+=(--source-file "$SRC_FILE" --source-pattern "$SRC_PATTERN")
+          fi
+          python3 "${ARGS[@]}"

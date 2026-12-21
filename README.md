@@ -32,3 +32,33 @@ gh workflow run notify-proof.yml -f apk_url=<url> -f pkg=<package> -f expect=<ve
 - The father's specific phone (OPPO/ColorOS battery optimisation, OEM auto-start blocks).
 - Delivery after a reboot on a device whose OEM killed the job.
 - Anything about the feed's content beyond what the installed build sees.
+
+---
+
+## version-guard — إلزامي قبل أي نشر
+
+`tools/version_audit.py` بيقرا رقم النسخة الحقيقي من مانيفست الـAPK (من غير aapt) وبيقارنه بكل ملف نسخة جوه الـAPK، وبأي ثابت نسخة في السورس لو ادهتله. **أي فرق = النشر بيقف.**
+
+المشكلة اللي بيمنعها: تطبيق بيقرا رقمه من ملف/ثابت قديم → بيفضل فاكر نفسه على نسخة أقدم → «فيه تحديث» على طول + إعادة تنزيل كل مرة + النسخة على الجهاز عمرها ما بتتحدّث في نظره. حصل في نيو زي (130 مقابل 139) والإعلانات (16 مقابل 17).
+
+```bash
+python3 tools/version_audit.py <apk-url-or-path>
+python3 tools/version_audit.py app.apk --expect-code 139 --expect-name 0.9.95
+python3 tools/version_audit.py app.apk --source-file lib/core/version.dart \
+  --source-pattern "appVersionCode\s*=\s*(\d+)"
+```
+
+كخطوة إلزامية في أي وركفلو نشر:
+
+```yaml
+  version-guard:
+    uses: AbdoAlaa2025/update-notify-proof/.github/workflows/version-guard.yml@main
+    with:
+      apk_url: ${{ needs.build.outputs.apk_url }}
+    secrets: inherit
+  publish:
+    needs: version-guard
+    ...
+```
+
+**القاعدة:** أي تطبيق بياخد رقم نسخته من ملف أو ثابت → الملف بيتولّد من المانيفست قبل التصدير، والبناء بيفشل لو مش متطابق. اللي بيقرا من النظام (`PackageManager`) مايحتاجش حاجة.
